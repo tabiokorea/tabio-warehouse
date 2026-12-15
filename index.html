@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>타비오 EC 상품 위치</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;background:#f4f4f2;color:#1a1a1a;-webkit-text-size-adjust:100%}
+.wrap{max-width:720px;margin:0 auto;padding:0 14px 40px}
+header{position:sticky;top:0;background:#f4f4f2;padding:14px 0 10px;z-index:2}
+h1{font-size:19px;margin:0 0 8px;letter-spacing:-.02em}
+.times{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:#666;margin-bottom:10px}.times b{color:#1a1a1a;font-weight:600}.times .stale{color:#c0392b}
+#q{width:100%;font:inherit;font-size:17px;padding:12px 14px;border:1px solid #d6d6d2;border-radius:10px;background:#fff;outline:none}
+#q:focus{border-color:#1a1a1a}
+#zone{width:100%;margin-top:8px;font:inherit;font-size:16px;padding:12px;min-height:46px;border:1px solid #d6d6d2;border-radius:10px;background:#fff}
+.hint{font-size:13px;color:#888;margin:18px 2px}
+.card{background:#fff;border-radius:12px;padding:12px;margin-top:10px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.top{display:flex;gap:12px;align-items:center;margin-bottom:8px}
+.top img{width:72px;height:72px;object-fit:cover;border-radius:8px;background:#eee;flex:none}
+.nm{font-size:16px;font-weight:600;line-height:1.35}
+.code{font-size:12px;color:#888;margin-top:2px}
+.loc{display:inline-block;margin-top:6px;font-size:18px;font-weight:700;padding:5px 14px;border-radius:999px;background:#1a1a1a;color:#fff}
+.loc.none{background:#e6e6e2;color:#888;font-weight:500;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-size:12px;font-weight:500;color:#888;text-align:right;padding:4px 2px;white-space:nowrap;border-bottom:1px solid #eee}
+th:first-child{text-align:left}
+td.z{color:#ccc}td{padding:9px 2px;font-size:15px;border-bottom:1px solid #f2f2f2;text-align:right;font-variant-numeric:tabular-nums}
+td:first-child{text-align:left;color:#333}
+tr:last-child td{border-bottom:0}
+#lock{max-width:360px;margin:22vh auto 0;padding:0 20px;text-align:center}
+#lock h1{font-size:22px;margin-bottom:6px}
+a.back{display:inline-block;margin-top:18px;font-size:13px;color:#888}#lock p{color:#777;font-size:14px;margin:0 0 18px}
+#pw{width:100%;font:inherit;font-size:20px;letter-spacing:.2em;text-align:center;padding:12px;border:1px solid #d6d6d2;border-radius:10px}
+#go{width:100%;margin-top:10px;font:inherit;font-size:16px;padding:12px;border:0;border-radius:10px;background:#1a1a1a;color:#fff}
+#err{color:#c0392b;font-size:13px;min-height:18px;margin-top:10px}
+.more{font-size:13px;color:#888;text-align:center;margin-top:14px}
+</style>
+</head>
+<body>
+<div id="lock">
+  <h1>타비오 EC 상품 위치</h1>
+  <p>직원용 비밀번호를 입력하세요</p>
+  <input id="pw" type="password" inputmode="numeric" autocomplete="current-password">
+  <button id="go">열기</button>
+  <div id="err"></div>
+  <a class="back" href="https://tabiokorea.github.io/tabio-staff/">← 직원 앱 처음으로</a>
+</div>
+<div class="wrap" id="app" hidden>
+  <header>
+    <h1>타비오 EC 상품 위치</h1>
+    <div class="times" id="times"></div>
+    <input id="q" type="search" placeholder="품번 또는 상품명 (예: 011141615, 발가락)" autocomplete="off">
+    <select id="zone" aria-label="위치 필터"></select>
+  </header>
+  <div id="list"></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let D=null,zone='all';
+async function unlock(pw){
+  const r=await fetch('data.enc.json?t='+Date.now(),{cache:'no-store'});const e=await r.json();
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(e.salt),iterations:e.it,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(e.iv)},key,b64(e.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function tryOpen(pw,silent){
+  $('#err').textContent=silent?'':'여는 중…';
+  try{D=await unlock(pw);localStorage.setItem('tabio_wh_pw',pw);start();}
+  catch(e){localStorage.removeItem('tabio_wh_pw');$('#err').textContent=silent?'':'비밀번호가 맞지 않아요';}
+}
+// item = [품번, 상품명, 사진, 위치, [[컬러, 재고]...]]
+const ZR=/^(?:양말구역 )?([A-L])(?:구역|(?= )|$)/;
+function zoneOf(l){if(!l)return'none';const m=ZR.exec(l);if(m)return m[1];return l.startsWith('포천')?'pc':'etc';}
+function start(){
+  $('#lock').hidden=true;$('#app').hidden=false;
+  const d=new Date(D.updated);
+  $('#times').textContent='카페24 재고·위치 기준 '+(d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' · 하루 한 번 갱신';
+  const o=[['all','전체 위치'],['none','위치 없음'],...'ABCDEFGHIJKL'.split('').map(z=>[z,z+'구역']),['pc','포천'],['etc','박싱·스타킹 등']];
+  $('#zone').innerHTML=o.map(([v,t])=>`<option value="${v}"${v===zone?' selected':''}>${t}</option>`).join('');
+  render();
+}
+const norm=s=>s.toLowerCase().replace(/\s+/g,'');
+function render(){
+  const q=norm($('#q').value);
+  if(!q&&zone==='all'){$('#list').innerHTML='<div class="hint">품번 일부(입력한 순서 그대로)나 상품명 일부를 입력하거나, 위치를 골라 보세요.<br>숫자는 카페24(온라인) 재고(켤레)예요.</div>';return;}
+  const digits=/^\d+$/.test(q);
+  const hit=D.items.filter(it=>(zone==='all'||zoneOf(it[3])===zone)&&(!q||(digits?it[0].includes(q):norm(it[1]).includes(q))))
+    .sort((a,b)=>(a[3]||'~').localeCompare(b[3]||'~')||a[0].localeCompare(b[0]));
+  $('#list').innerHTML=hit.slice(0,40).map(it=>`<div class="card"><div class="top">${it[2]?`<img loading="lazy" src="${esc(it[2])}" alt="">`:''}<div><div class="nm">${esc(it[1])}</div><div class="code">${it[0]}</div>
+  <span class="loc${it[3]?'':' none'}">${it[3]?esc(it[3]):'위치 없음'}</span></div></div>
+  <table><tr><th>컬러</th><th>재고</th></tr>${it[4].map(c=>`<tr><td>${esc(c[0])}</td><td>${c[1]>0?c[1]:'–'}</td></tr>`).join('')}</table></div>`).join('')
+  +(hit.length>40?`<div class="more">${hit.length}개 중 40개만 보여요. 더 자세히 검색하세요.</div>`:'')
+  +(hit.length?'':'<div class="hint">찾는 상품이 없어요. (재고가 0이면 안 나와요)</div>');
+}
+$('#go').onclick=()=>tryOpen($('#pw').value);
+$('#pw').onkeydown=e=>{if(e.key==='Enter')tryOpen($('#pw').value)};
+$('#q').oninput=render;
+$('#zone').onchange=e=>{zone=e.target.value;render();};
+const saved=localStorage.getItem('tabio_wh_pw')||localStorage.getItem('tabio_stock_pw');if(saved)tryOpen(saved,true);
+document.addEventListener('visibilitychange',async()=>{if(document.hidden)return;const pw=localStorage.getItem('tabio_wh_pw');if(!pw||$('#app').hidden)return;try{D=await unlock(pw);start();}catch(e){}});
+</script>
+</body>
+</html>
